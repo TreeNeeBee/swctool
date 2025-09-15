@@ -1,0 +1,226 @@
+{
+    "module": {
+        "name": "example",
+        "util": true,
+        "interval": 10,
+        "unittest": true,
+        "format": false,
+        "mock": false,
+        "output": "./example",
+        "ctime": "",
+        "mtime": ""
+    },
+    "debugmode": {
+        "enable": true,
+        "ip": "127.0.0.1",
+        "port": 8000
+    },
+    "comment": {
+        "author": "example",
+        "email": "example@email.com",
+        "platform": "example_platform",
+        "hardware": "example_hardware",
+        "project": "example"
+    },
+    "signals": [
+        {
+            "name": "VehSpd",
+            "initValue": 0,
+            "send-receive": "receive",
+            "factor": 0.05625,
+            "offset": 0,
+            "min": 0,
+            "max": 360,
+            "rawValueType": "uint16",
+            "physicalValueType": "float",
+            "type": "rte",
+            "interface": "rpRteExample",
+            "prototype": "deVehSpd"
+        },
+        {
+            "name": "VehSpdSts",
+            "initValue": 0,
+            "send-receive": "receive",
+            "factor": 1,
+            "offset": 0,
+            "min": 0,
+            "max": 1,
+            "rawValueType": "uint8",
+            "physicalValueType": "bool",
+            "type": "rte",
+            "interface": "rpRteExample",
+            "prototype": "deVehSpdSts"
+        },
+        {
+            "name": "signal1",
+            "initValue": 0,
+            "send-receive": "send",
+            "factor": 0.5,
+            "offset": -100,
+            "min": -50,
+            "max": 100.5,
+            "rawValueType": "uint32",
+            "physicalValueType": "float",
+            "type": "com",
+            "signalList": [
+                "Com_Signal_signal1_INFO",
+                "Com_Signal_signal1_BD",
+                "Com_Signal_signal1_CH"
+            ]
+        },
+        {
+            "name": "signal2",
+            "initValue": 0,
+            "send-receive": "send",
+            "factor": 0.5,
+            "offset": 100,
+            "rawValueType": "uint32",
+            "physicalValueType": "float",
+            "min": 0,
+            "max": 10,
+            "type": "internal"
+        }
+    ],
+    "states": [
+        {
+            "name": "idle",
+            "default": true,
+            "entry": {
+                "set" : [
+                    { "signal1": 0.1 },
+                    { "signal2": 0.1 }
+                ]
+            },
+            "exit": {
+                "set" : [
+                    { "signal1": 0.2 },
+                    { "signal2": 0.2 }
+                ]
+            },
+            "monitor": [
+                {
+                    "set" : [
+                        { "signal1": 0.3 }
+                    ]
+                },
+                {
+                    "conditions" : {
+                        "and" : [
+                            { "signal": "VehSpd", "operator": ">", "value": 10 },
+                            { "signal": "VehSpd", "operator": "<", "value": 20 }
+                        ]
+                    },
+                    "trigger" : {
+                        "target": "step1",
+                        "force" : false
+                    }
+                },
+                {
+                    "conditions" : {
+                        "and" : [
+                            { "signal": "VehSpd", "operator": ">", "value": 20 },
+                            { "signal": "VehSpd", "operator": "<", "value": 30 },
+                            { "signal": "signal1", "operator": "in", "valueList": [ 0.1, 0.2 ] },
+                            { "or": [ 
+                                    { "signal": "signal2", "operator": "=", "value": 0.1 },
+                                    { "signal": "signal2", "operator": "=", "value": 0.2 }
+                                ]
+                            }
+                        ]
+                    },
+                    "trigger" : {
+                        "target": "step2",
+                        "force" : false
+                    }
+                }
+            ]
+        },
+        {
+            "name": "step1",
+            "entry": {
+                "set" : [
+                    { "signal1": 0.3 },
+                    { "signal2": 0.3 }
+                ]
+            },
+            "exit": {
+                "set" : [
+                    { "signal1": 0.4 },
+                    { "signal2": 0.4 }
+                ]
+            },
+            "monitor": [
+                {
+                    "conditions" : {
+                        "or" : [
+                            { "signal": "signal1", "operator": "in", "valueList": [ 1, 2 ] },
+                            { "signal": "signal2", "operator": "in", "valueList": [ 1, 2 ] }
+                        ]
+                    },
+                    "trigger" : {
+                        "target": "step2",
+                        "force" : false
+                    }
+                }
+            ]
+        },
+        {
+            "name": "step2",
+            "entry": {
+                "set" : [
+                    { "signal1": 0.5 },
+                    { "signal2": 0.5 }
+                ]
+            },
+            "exit": {
+                "set" : [
+                    { "signal1": 0.6 },
+                    { "signal2": 0.6 }
+                ]
+            },
+            "monitor": [
+                {
+                    "conditions" : {
+                        "or" : [
+                            { "signal": "signal1", "operator": "in", "valueList": [ 3, 4 ] },
+                            { "signal": "signal2", "operator": "in", "valueList": [ 3, 4 ] }
+                        ]
+                    },
+                    "trigger" : {
+                        "target": "final",
+                        "force" : false
+                    }
+                }
+            ]
+        },
+        {
+            "name": "final",
+            "entry": {
+                "set" : [
+                    { "signal1": 0.7 },
+                    { "signal2": 0.7 }
+                ]
+            },
+            "exit": {
+                "set" : [
+                    { "signal1": 0.8 },
+                    { "signal2": 0.8 }
+                ]
+            },
+            "monitor": [
+                {
+                    "conditions" : {
+                        "or" : [
+                            { "signal": "signal1", "operator": "in", "valueList": [ 5, 6 ] },
+                            { "signal": "signal2", "operator": "in", "valueList": [ 5, 6 ] }
+                        ]
+                    },
+                    "trigger" : {
+                        "target": "idle",
+                        "force" : false
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,22 @@
+FROM debian:stable-slim
+
+LABEL maintainer="ddkv587 <ddkv587@gmail.com>"
+
+ARG ARG_TIMEZONE=Asia/Shanghai
+ENV ENV_TIMEZONE                ${ARG_TIMEZONE}
+
+ARG ARG_NTP_SERVER=pool.ntp.org
+ENV ENV_NTP_SERVER              ${ARG_NTP_SERVER}
+
+# install base dependence
+RUN apt-get update
+
+RUN apt-get install -y -q \
+        libboost-system1.74 libboost-filesystem1.74 \
+    && apt-get clean && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+
+COPY swc_swctool /bin
+
+RUN chmod +x /bin/swc_swctool
+
+CMD ["/bin/swc_swctool"]

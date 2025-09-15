@@ -1,0 +1,341 @@
+#ifndef _ARA_SWC_BUILDTEMPLATE_H_
+#define _ARA_SWC_BUILDTEMPLATE_H_
+
+#include "Typedef.hpp"
+
+namespace ara
+{
+namespace swctool
+{
+
+const static String DEF_TEMPLATE_BUILD_CONFIG_CMAKE_IN_FileName = R"(Config.cmake.in)";
+const static String DEF_TEMPLATE_BUILD_CONFIG_CMAKE_IN = R"(
+#include(${PROJECT_ROOT}/build/build_cfg.cmake)
+
+if( NOT DEFINED GLOBAL_SYSTEM_TARGET )
+    set ( GLOBAL_SYSTEM_TARGET "ara" )
+endif()
+
+option ( ENABLE_BUILD_SHARED_LIBRARY "Enable build shared library" OFF )
+option ( ENABLE_BUILD_STATIC_LIBRARY "Enable build static library" OFF )
+option ( ENABLE_BUILD_EXECUTABLE "Enable build executable" OFF )
+option ( ENABLE_BUILD_DAEMON "Enable daemon" OFF )
+option ( ENABLE_BUILD_UNITTEST "Enable module unit test" OFF )
+option ( ENABLE_BUILD_BENCHMARK "Enable benchmark" OFF )
+option ( ENABLE_BUILD_PROTOBUF "Enable protobuf" OFF )
+option ( ENABLE_DAEMON_WITH_SYSTEMD "Has daemon control by systemd" OFF )
+option ( BUILD_WITH_OS_MAC "build in macos" OFF )
+option ( BUILD_WITH_STRIP "build with strip" ON )
+
+add_definitions ( "-DLIB_VERNO=\"${LIB_VERNO}\"" )
+
+set ( CMAKE_C_FLAGS "-Wall -Werror -Wextra -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-value -Wl,-rpath,. ${MODULE_EXTRA_COMPILE_OPTIONS} " )
+set ( CMAKE_C_FLAGS_DEBUG "-g3 -Og -DNIO_DEBUG" CACHE STRING "Debug" FORCE )
+set ( CMAKE_C_FLAGS_RELEASE "-Os" CACHE STRING "Release" FORCE )
+
+set ( CMAKE_CXX_FLAGS "-std=c++14 -Wall -Werror -Wextra -Wl,-rpath,. ${MODULE_EXTRA_COMPILE_OPTIONS} " )
+set ( CMAKE_CXX_FLAGS_DEBUG "-g3 -Og -DNIO_DEBUG" CACHE STRING "Debug" FORCE )
+set ( CMAKE_CXX_FLAGS_RELEASE "-Os" CACHE STRING "Release" FORCE )
+
+set ( CMAKE_BUILD_RPATH "." )
+
+set ( LOCAL_CONFIG_DIR ${CMAKE_CURRENT_LIST_DIR} )
+set ( SDK_ROOT_DIR /usr/local )
+
+set ( SDK_INCLUDE_DIR ${SDK_ROOT_DIR}/include/${GLOBAL_SYSTEM_TARGET} )
+set ( SDK_LIB_DIR ${SDK_ROOT_DIR}/lib )
+
+set ( INSTALL_INC_ROOT_DIR ${SDK_ROOT_DIR}/include/${GLOBAL_SYSTEM_TARGET} )
+set ( INSTALL_LIB_ROOT_DIR ${SDK_ROOT_DIR}/lib )
+set ( INSTALL_BIN_ROOT_DIR ${SDK_ROOT_DIR}/bin )
+
+if ( BUILD_WITH_OS_MAC )
+    include_directories ( /opt/homebrew/include )
+    link_directories ( /opt/homebrew/lib )
+endif()
+
+)";
+
+const static String DEF_TEMPLATE_BUILD_EXECUTABLE_CMAKE_IN_FILENAME = R"(Executable.cmake.in)";
+const static String DEF_TEMPLATE_BUILD_EXECUTABLE_CMAKE_IN = R"(
+set ( LOCAL_LIBRARY_DIR ${CMAKE_CURRENT_LIST_DIR} )
+
+if ( ENABLE_BUILD_EXECUTABLE )
+    # env
+    string ( TOLOWER ${MODULE_NAME} LOWER_MODULE_NAME )
+    set ( LOCAL_EXECUTE_NAME ${GLOBAL_SYSTEM_TARGET}_${LOWER_MODULE_NAME} )
+    set ( LOCAL_EXECUTE_VERNO ${MODULE_VERNO} )
+    string ( REPLACE "." ";" LIST_EXECUTE_VERNO ${LOCAL_EXECUTE_VERNO} )
+    list ( GET LIST_EXECUTE_VERNO 0 SUB_EXECUTE_SOVERNO )
+    set ( BUILD_EXECUTE_SOVERNO ${SUB_EXECUTE_SOVERNO} )
+
+    # source
+    if ( DEFINED MODULE_EXTERNAL_DIR )
+        file ( GLOB_RECURSE LOCAL_EXECUTE_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.h* ${MODULE_EXTERNAL_DIR}/*.h* )
+        file ( GLOB_RECURSE LOCAL_EXECUTE_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.c* ${MODULE_EXTERNAL_DIR}/*.c* )
+    else()
+        file ( GLOB_RECURSE LOCAL_EXECUTE_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.h* )
+        file ( GLOB_RECURSE LOCAL_EXECUTE_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.c* )
+    endif()
+    #message ( WARNING ${LOCAL_EXECUTE_SOURCES} )
+    #message ( WARNING ${MODULE_EXTERNAL_DIR} )
+
+    set ( LOCAL_EXECUTE_INCLUDE_DIRS "" )
+    foreach ( _headerFile ${LOCAL_EXECUTE_HEADERS} )
+        get_filename_component( _dir ${_headerFile} PATH )
+        list ( APPEND LOCAL_EXECUTE_INCLUDE_DIRS ${_dir} )
+    endforeach()
+    list ( APPEND LOCAL_EXECUTE_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} )
+    list ( APPEND LOCAL_EXECUTE_INCLUDE_DIRS ${MODULE_EXTERNAL_INCLUDE_DIR} )
+    list ( REMOVE_DUPLICATES LOCAL_EXECUTE_INCLUDE_DIRS )
+    #message ( WARNING ${LOCAL_EXECUTE_HEADERS} )
+    #message ( WARNING ${LOCAL_EXECUTE_SOURCES} )
+
+    # build
+    add_executable ( ${LOCAL_EXECUTE_NAME} ${LOCAL_EXECUTE_SOURCES} )
+
+    set_target_properties ( ${LOCAL_EXECUTE_NAME} PROPERTIES VERSION ${LOCAL_EXECUTE_VERNO} SOVERSION ${BUILD_EXECUTE_SOVERNO} )
+    if ( BUILD_WITH_STRIP )
+        set_target_properties ( ${LOCAL_EXECUTE_NAME} PROPERTIES LINK_FLAGS_RELEASE -s )
+    endif ()
+
+    include_directories ( ${SDK_INCLUDE_DIR} ${LOCAL_EXECUTE_INCLUDE_DIRS} )
+    link_directories ( ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} )
+    #message ( WARNING ${SDK_INCLUDE_DIR} ${SDK_LIB_DIR} )
+
+    #target_include_directories ( ${LOCAL_EXECUTE_NAME} PRIVATE ${SDK_INCLUDE_DIR} ${LOCAL_EXECUTE_NAME} PRIVATE ${LOCAL_EXECUTE_INCLUDE_DIRS} )
+
+    target_link_directories( ${LOCAL_EXECUTE_NAME} PRIVATE ${SDK_LIB_DIR} 
+                                ${LOCAL_EXECUTE_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR} )
+    target_link_libraries ( ${LOCAL_EXECUTE_NAME} PRIVATE ${MODULE_EXTERNAL_LIB} )
+
+    # install
+    set ( LOCAL_INSTALL_INC_DIR ${INSTALL_INC_ROOT_DIR}/${LOWER_MODULE_NAME} )
+    set ( LOCAL_INSTALL_EXECUTE_DIR ${INSTALL_EXECUTE_ROOT_DIR} )
+
+    install ( TARGETS ${LOCAL_EXECUTE_NAME} LIBRARY DESTINATION ${LOCAL_INSTALL_EXECUTE_DIR} )
+
+    if ( DEFINED MODULE_INSTALL_SRC_DIR )
+        install ( DIRECTORY ${MODULE_INSTALL_SRC_DIR} DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    else ()
+        install ( DIRECTORY ${MODULE_SOURCE_DIR}/inc/ DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    endif ()
+endif ()
+
+)";
+
+const static String DEF_TEMPLATE_BUILD_SHAREDLIBRARY_CMAKE_IN_FILENAME = R"(SharedLibrary.cmake.in)";
+const static String DEF_TEMPLATE_BUILD_SHAREDLIBRARY_CMAKE_IN = R"(
+set ( LOCAL_LIBRARY_DIR ${CMAKE_CURRENT_LIST_DIR} )
+
+if ( ENABLE_BUILD_SHARED_LIBRARY )
+    # env
+    string ( TOLOWER ${MODULE_NAME} LOWER_MODULE_NAME )
+    set ( LOCAL_LIB_NAME ${GLOBAL_SYSTEM_TARGET}_${LOWER_MODULE_NAME} )
+    set ( LOCAL_LIB_VERNO ${MODULE_VERNO} )
+    string ( REPLACE "." ";" LIST_LIB_VERNO ${LOCAL_LIB_VERNO} )
+    list ( GET LIST_LIB_VERNO 0 SUB_LIB_SOVERNO )
+    set ( BUILD_LIB_SOVERNO ${SUB_LIB_SOVERNO} )
+
+    # source
+    if ( DEFINED MODULE_EXTERNAL_DIR )
+        file ( GLOB_RECURSE LOCAL_LIB_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.h* ${MODULE_EXTERNAL_DIR}/*.h* )
+        file ( GLOB_RECURSE LOCAL_LIB_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.c* ${MODULE_EXTERNAL_DIR}/*.c* )
+    else()
+        file ( GLOB_RECURSE LOCAL_LIB_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.h* )
+        file ( GLOB_RECURSE LOCAL_LIB_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/*.c* )
+    endif()
+    #message ( WARNING ${LOCAL_LIB_SOURCES} )
+    #message ( WARNING ${MODULE_EXTERNAL_DIR} )
+
+    set ( LOCAL_LIB_INCLUDE_DIRS "" )
+    foreach ( _headerFile ${LOCAL_LIB_HEADERS} )
+        get_filename_component( _dir ${_headerFile} PATH )
+        list ( APPEND LOCAL_LIB_INCLUDE_DIRS ${_dir} )
+    endforeach()
+    list ( APPEND LOCAL_LIB_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} )
+    list ( APPEND LOCAL_LIB_INCLUDE_DIRS ${MODULE_EXTERNAL_INCLUDE_DIR} )
+    list ( REMOVE_DUPLICATES LOCAL_LIB_INCLUDE_DIRS )
+    #message ( WARNING ${LOCAL_LIB_HEADERS} )
+    #message ( WARNING ${LOCAL_LIB_SOURCES} )
+
+    # build
+    include_directories ( ${SDK_INCLUDE_DIR} ${LOCAL_LIB_INCLUDE_DIRS} ${MODULE_EXTERNAL_INCLUDE_DIR}  )
+    link_directories ( ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${MODULE_EXTERNAL_LIB_DIR} )
+    #message ( WARNING ${SDK_INCLUDE_DIR} ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${MODULE_EXTERNAL_LIB_DIR} )
+
+    add_library ( ${LOCAL_LIB_NAME} SHARED ${LOCAL_LIB_SOURCES} )
+    target_link_libraries ( ${LOCAL_LIB_NAME} PRIVATE ${MODULE_EXTERNAL_LIB} )
+
+    set_target_properties ( ${LOCAL_LIB_NAME} PROPERTIES VERSION ${LOCAL_LIB_VERNO} SOVERSION ${BUILD_LIB_SOVERNO} )
+    if ( BUILD_WITH_STRIP )
+        set_target_properties ( ${LOCAL_LIB_NAME} PROPERTIES LINK_FLAGS_RELEASE -s )
+    endif ()
+
+    # install
+    set ( LOCAL_INSTALL_INC_DIR ${INSTALL_INC_ROOT_DIR}/${LOWER_MODULE_NAME} )
+    set ( LOCAL_INSTALL_LIB_DIR ${INSTALL_LIB_ROOT_DIR} )
+
+    install ( TARGETS ${LOCAL_LIB_NAME} LIBRARY DESTINATION ${LOCAL_INSTALL_LIB_DIR} )
+
+    if ( DEFINED MODULE_INSTALL_SRC_DIR )
+        install ( DIRECTORY ${MODULE_INSTALL_SRC_DIR} DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    else ()
+        install ( DIRECTORY ${MODULE_SOURCE_DIR}/inc/ DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    endif ()
+endif ()
+
+)";
+
+const static String DEF_TEMPLATE_BUILD_STATICLIBRARY_CMAKE_IN_FILENAME = R"(StaticLibrary.cmake.in)";
+const static String DEF_TEMPLATE_BUILD_STATICLIBRARY_CMAKE_IN = R"(
+set ( LOCAL_LIBRARY_DIR ${CMAKE_CURRENT_LIST_DIR} )
+
+if ( ENABLE_BUILD_STATIC_LIBRARY )
+    # env
+    string ( TOLOWER ${MODULE_NAME} LOWER_MODULE_NAME )
+    set ( LOCAL_LIB_NAME ${GLOBAL_SYSTEM_TARGET}_${LOWER_MODULE_NAME} )
+    set ( LOCAL_LIB_VERNO ${MODULE_VERNO} )
+    string ( REPLACE "." ";" LIST_LIB_VERNO ${LOCAL_LIB_VERNO} )
+    list ( GET LIST_LIB_VERNO 0 SUB_LIB_SOVERNO )
+    set ( BUILD_LIB_SOVERNO ${SUB_LIB_SOVERNO} )
+
+    # source
+    if ( DEFINED MODULE_EXTERNAL_DIR )
+        file ( GLOB_RECURSE LOCAL_LIB_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/inc/*.h* ${MODULE_EXTERNAL_DIR}/*.h* )
+        file ( GLOB_RECURSE LOCAL_LIB_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/src/*.c* ${MODULE_EXTERNAL_DIR}/*.c* )
+    else()
+        file ( GLOB_RECURSE LOCAL_LIB_HEADERS CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/inc/*.h* )
+        file ( GLOB_RECURSE LOCAL_LIB_SOURCES CONFIGURE_DEPENDS ${MODULE_SOURCE_DIR}/src/*.c* )
+    endif()
+    #message ( WARNING ${MODULE_SOURCE_DIR} )
+    #message ( WARNING ${MODULE_EXTERNAL_DIR} )
+
+    set ( LOCAL_LIB_INCLUDE_DIRS "" )
+    foreach ( _headerFile ${LOCAL_LIB_HEADERS} )
+        get_filename_component( _dir ${_headerFile} PATH )
+        list ( APPEND LOCAL_LIB_INCLUDE_DIRS ${_dir} )
+    endforeach()
+    list ( APPEND LOCAL_LIB_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} )
+    list ( REMOVE_DUPLICATES LOCAL_LIB_INCLUDE_DIRS )
+    # message ( WARNING ${LOCAL_LIB_HEADERS} )
+    # message ( WARNING ${LOCAL_LIB_SOURCES} )
+
+    # build
+    include_directories ( ${SDK_INCLUDE_DIR} ${LOCAL_LIB_INCLUDE_DIRS} ${MODULE_EXTERNAL_INCLUDE_DIR}  )
+    link_directories ( ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${MODULE_EXTERNAL_LIB_DIR} )
+    #message ( WARNING ${SDK_INCLUDE_DIR} ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${MODULE_EXTERNAL_LIB_DIR} )
+
+    add_library ( ${LOCAL_LIB_NAME} STATIC ${LOCAL_LIB_SOURCES} )
+    target_link_libraries ( ${LOCAL_LIB_NAME} PRIVATE ${MODULE_EXTERNAL_LIB} )
+
+    set_target_properties ( ${LOCAL_LIB_NAME} PROPERTIES VERSION ${LOCAL_LIB_VERNO} SOVERSION ${BUILD_LIB_SOVERNO} )
+    if ( BUILD_WITH_STRIP )
+        set_target_properties ( ${LOCAL_LIB_NAME} PROPERTIES LINK_FLAGS_RELEASE -s )
+    endif ()
+
+    # install
+    set ( LOCAL_INSTALL_INC_DIR ${INSTALL_INC_ROOT_DIR}/${LOWER_MODULE_NAME} )
+    set ( LOCAL_INSTALL_LIB_DIR ${INSTALL_LIB_ROOT_DIR} )
+    
+    install ( TARGETS ${LOCAL_LIB_NAME} LIBRARY DESTINATION ${LOCAL_INSTALL_LIB_DIR} )
+
+    if ( DEFINED MODULE_INSTALL_SRC_DIR )
+        install ( DIRECTORY ${MODULE_INSTALL_SRC_DIR} DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    else ()
+        install ( DIRECTORY ${MODULE_SOURCE_DIR}/inc/ DESTINATION ${LOCAL_INSTALL_INC_DIR} )
+    endif ()
+endif ()
+
+)";
+
+const static String DEF_TEMPLATE_BUILD_TEST_CMAKE_IN_FILENAME = R"(Test.cmake.in)";
+const static String DEF_TEMPLATE_BUILD_TEST_CMAKE_IN = R"(
+set( LOCAL_TEST_DIR ${CMAKE_CURRENT_LIST_DIR} )
+
+if ( ENABLE_BUILD_UNITTEST )
+    string ( TOLOWER ${MODULE_NAME} LOWER_MODULE_NAME )
+    set ( LOCAL_TEST_TARGET ${LOWER_MODULE_NAME}_test )
+
+    file ( GLOB_RECURSE LOCAL_TESTS_SOURCES CONFIGURE_DEPENDS ${MODULE_TEST_DIR}/unittest/*.c* )
+    file ( GLOB_RECURSE LOCAL_TESTS_HEADERS CONFIGURE_DEPENDS ${MODULE_TEST_DIR}/unittest/*.h* )
+
+    set ( LOCAL_TESTS_INCLUDE_DIRS "" )
+    foreach ( _headerFile ${LOCAL_TESTS_HEADERS}) 
+        get_filename_component ( _dir ${_headerFile} PATH) 
+        list ( APPEND LOCAL_TESTS_INCLUDE_DIRS ${_dir} )
+    endforeach ()
+    list ( APPEND LOCAL_TESTS_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} )
+    list ( APPEND LOCAL_TESTS_INCLUDE_DIRS ${LOCAL_LIB_INCLUDE_DIRS} )         # include from library
+    list ( APPEND LOCAL_TESTS_INCLUDE_DIRS ${SDK_INCLUDE_DIR} )
+    list ( REMOVE_DUPLICATES LOCAL_TESTS_INCLUDE_DIRS )
+    #message ( WARNING ${MODULE_TEST_DIR} )
+    #message ( WARNING ${LOCAL_TESTS_SOURCES} )
+
+    # build
+    include_directories ( ${SDK_INCLUDE_DIR} ${LOCAL_TESTS_INCLUDE_DIRS} ${MODULE_EXTERNAL_INCLUDE_DIR} )
+    link_directories ( ${SDK_LIB_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${MODULE_EXTERNAL_LIB_DIR} )
+
+    add_executable ( ${LOCAL_TEST_TARGET} ${LOCAL_TESTS_SOURCES} )
+    target_link_libraries ( ${LOCAL_TEST_TARGET} PRIVATE ${MODULE_EXTERNAL_TEST_LIB} )
+
+    if ( ENABLE_MODULE_BENCHMARK )
+        set ( LOCAL_BENCHMARK_TARGET ${LOWER_MODULE_NAME}_benchmark )
+
+        file ( GLOB LOCAL_BENCHMARK_SOURCES CONFIGURE_DEPENDS ${MODULE_TEST_DIR}/benchmark/*.c* )
+        file ( GLOB_RECURSE LOCAL_BENCHMARK_HEADERS CONFIGURE_DEPENDS ${MODULE_TEST_DIR}/benchmark/*.h* )
+
+        set ( LOCAL_BENCHMARK_INCLUDE_DIRS "" )
+        foreach ( _headerFile ${LOCAL_BENCHMARK_HEADERS}) 
+            get_filename_component ( _dir ${_headerFile} PATH) 
+            list ( APPEND LOCAL_BENCHMARK_INCLUDE_DIRS ${_dir} )
+        endforeach ()
+        list ( APPEND LOCAL_BENCHMARK_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} )
+        list ( APPEND LOCAL_BENCHMARK_INCLUDE_DIRS ${LOCAL_LIB_INCLUDE_DIRS} )         # include from library
+        list ( REMOVE_DUPLICATES LOCAL_BENCHMARK_INCLUDE_DIRS )
+
+        # build
+        include_directories ( ${SDK_INCLUDE_DIR} ${LOCAL_TESTS_SOURCES} ${MODULE_EXTERNAL_INCLUDE_DIR} )
+        link_directories ( ${SDK_LIB_DIR} ${LOCAL_BENCHMARK_INCLUDE_DIRS} ${MODULE_EXTERNAL_LIB_DIR} )
+        #message ( WARNING ${SDK_INCLUDE_DIR} )
+
+        add_executable ( ${LOCAL_BENCHMARK_TARGET} ${LOCAL_BENCHMARK_SOURCES} )
+        target_link_libraries ( ${LOCAL_BENCHMARK_TARGET} PRIVATE ${MODULE_EXTERNAL_TEST_LIB} )
+        #set_target_properties( ${LOCAL_BENCHMARK_TARGET} PROPERTIES LINK_FLAGS_RELEASE -s )
+    endif()
+endif()
+
+)";
+
+const static String DEF_TEMPLATE_BUILD_SWC_CMAKELISTS_FILENAME = R"(CMakeLists.txt)";
+const static String DEF_TEMPLATE_BUILD_SWC_CMAKELISTS = R"(
+cmake_minimum_required ( VERSION "3.13.2" )
+
+set ( GLOBAL_SYSTEM_TARGET "swc" )
+$Config.cmake.in$
+
+project ( $swc$ )
+
+set ( MODULE_NAME "$swc$" )
+set ( MODULE_VERNO 1.0.0 )
+
+set ( MODULE_EXTERNAL_LIB boost_system boost_filesystem pthread )
+
+set ( MODULE_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR} )
+set ( MODULE_SOURCE_DIR ${MODULE_ROOT_DIR}/source )
+set ( ENABLE_BUILD_EXECUTABLE ON CACHE BOOL "Build $swc$" FORCE )
+$Executable.cmake.in$
+)";
+
+const static UnorderedMap< String, String > \
+DEF_TEMPLATE_BUILD_CMAKE_LIST = { \
+    { DEF_TEMPLATE_BUILD_CONFIG_CMAKE_IN_FileName,          DEF_TEMPLATE_BUILD_CONFIG_CMAKE_IN },
+    { DEF_TEMPLATE_BUILD_EXECUTABLE_CMAKE_IN_FILENAME,      DEF_TEMPLATE_BUILD_EXECUTABLE_CMAKE_IN },
+    { DEF_TEMPLATE_BUILD_SHAREDLIBRARY_CMAKE_IN_FILENAME,   DEF_TEMPLATE_BUILD_SHAREDLIBRARY_CMAKE_IN },
+    { DEF_TEMPLATE_BUILD_STATICLIBRARY_CMAKE_IN_FILENAME,   DEF_TEMPLATE_BUILD_STATICLIBRARY_CMAKE_IN },
+    { DEF_TEMPLATE_BUILD_TEST_CMAKE_IN_FILENAME,            DEF_TEMPLATE_BUILD_TEST_CMAKE_IN },
+};
+
+} // namespace swctool
+} // namespace ara
+#endif
